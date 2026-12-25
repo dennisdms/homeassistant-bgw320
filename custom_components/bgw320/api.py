@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 from html.parser import HTMLParser
 
 import aiohttp
@@ -19,6 +20,19 @@ class BGW320RouterInfo:
     mac: str
     manufacturer: str
     model: str
+    sw_version: str | None = None
+    uptime: timedelta | None = None
+
+
+@dataclass
+class BGW320Broadband:
+    """WAN status and the counters the router keeps since its last restart."""
+
+    is_up: bool
+    bytes_received: int | None = None
+    bytes_sent: int | None = None
+    receive_errors: int | None = None
+    transmit_errors: int | None = None
 
 
 @dataclass
@@ -126,6 +140,15 @@ class _DeviceParser(HTMLParser):
         super().close()
 
 
+def _parse_uptime(value: str | None) -> timedelta | None:
+    """Parse the router's days:hours:minutes:seconds uptime."""
+    parts = (value or "").split(":")
+    if len(parts) != 4 or not all(part.isdecimal() for part in parts):
+        return None
+    days, hours, minutes, seconds = map(int, parts)
+    return timedelta(days=days, hours=hours, minutes=minutes, seconds=seconds)
+
+
 class _SysinfoParser(HTMLParser):
     """Parse the BGW320 /cgi-bin/sysinfo.ha page."""
 
@@ -166,8 +189,67 @@ class _SysinfoParser(HTMLParser):
         manufacturer = self._data.get("Manufacturer")
         model = self._data.get("Model Number")
         if mac and manufacturer and model:
-            return BGW320RouterInfo(mac=mac, manufacturer=manufacturer, model=model)
+            return BGW320RouterInfo(
+                mac=mac,
+                manufacturer=manufacturer,
+                model=model,
+                sw_version=self._data.get("Software Version"),
+                uptime=_parse_uptime(self._data.get("Time Since Last Reboot")),
+            )
         return None
+
+
+class _BroadbandParser(HTMLParser):
+    """Parse the BGW320 /cgi-bin/broadbandstatistics.ha page.
+
+    Labels such as "Transmit Errors" repeat between sections, so values are
+    keyed by section heading and label.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._data: dict[tuple[str, str], str] = {}
+        self._section = ""
+        self._label = ""
+        self._buf: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("h2", "th", "td"):
+            self._buf = ""
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag not in ("h2", "th", "td") or self._buf is None:
+            return
+        value = self._buf.strip()
+        self._buf = None
+        if tag == "h2":
+            self._section = value
+        elif tag == "th":
+            self._label = value
+        elif self._label:
+            self._data[self._section, self._label] = value
+            self._label = ""
+
+    def handle_data(self, data: str) -> None:
+        if self._buf is not None:
+            self._buf += data
+
+    def _counter(self, label: str) -> int | None:
+        value = self._data.get(("IPv4 Statistics", label), "")
+        return int(value) if value.isdecimal() else None
+
+    @property
+    def broadband(self) -> BGW320Broadband | None:
+        status = self._data.get(("Primary Broadband", "Broadband Connection"))
+        if not status:
+            return None
+        return BGW320Broadband(
+            is_up=status.lower() == "up",
+            bytes_received=self._counter("Receive Bytes"),
+            bytes_sent=self._counter("Transmit Bytes"),
+            receive_errors=self._counter("Receive Errors"),
+            transmit_errors=self._counter("Transmit Errors"),
+        )
 
 
 class BGW320Router:
@@ -177,16 +259,23 @@ class BGW320Router:
         self._session = session
         self._devices_url = f"http://{host}/cgi-bin/devices.ha"
         self._sysinfo_url = f"http://{host}/cgi-bin/sysinfo.ha"
+        self._broadband_url = f"http://{host}/cgi-bin/broadbandstatistics.ha"
+
+    async def _get(self, url: str) -> str:
+        """Fetch a page from the router."""
+        try:
+            async with self._session.get(
+                url, timeout=aiohttp.ClientTimeout(total=10)
+            ) as resp:
+                if resp.status != 200:
+                    raise BGW320CannotConnect(f"Unexpected HTTP {resp.status}")
+                return await resp.text(encoding="windows-1252")
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise BGW320CannotConnect(str(err) or type(err).__name__) from err
 
     async def get_router_info(self) -> BGW320RouterInfo:
         """Fetch and parse system information from the router."""
-        try:
-            async with self._session.get(self._sysinfo_url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-                if resp.status != 200:
-                    raise BGW320CannotConnect(f"Unexpected HTTP {resp.status}")
-                html = await resp.text(encoding="windows-1252")
-        except aiohttp.ClientError as err:
-            raise BGW320CannotConnect(str(err)) from err
+        html = await self._get(self._sysinfo_url)
 
         parser = _SysinfoParser()
         parser.feed(html)
@@ -197,15 +286,24 @@ class BGW320Router:
             raise BGW320CannotConnect("Could not parse router info from sysinfo.ha")
         return info
 
+    async def get_broadband(self) -> BGW320Broadband:
+        """Fetch and parse the WAN status and traffic counters."""
+        html = await self._get(self._broadband_url)
+
+        parser = _BroadbandParser()
+        parser.feed(html)
+        parser.close()
+
+        broadband = parser.broadband
+        if broadband is None:
+            raise BGW320CannotConnect(
+                "Could not parse WAN status from broadbandstatistics.ha"
+            )
+        return broadband
+
     async def get_devices(self) -> list[BGW320Device]:
         """Fetch and parse the device list from the router."""
-        try:
-            async with self._session.get(self._devices_url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-                if resp.status != 200:
-                    raise BGW320CannotConnect(f"Unexpected HTTP {resp.status}")
-                html = await resp.text(encoding="windows-1252")
-        except aiohttp.ClientError as err:
-            raise BGW320CannotConnect(str(err)) from err
+        html = await self._get(self._devices_url)
 
         parser = _DeviceParser()
         parser.feed(html)

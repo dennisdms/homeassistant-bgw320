@@ -17,5 +17,39 @@
                 }
             }
         }
+    },
+    "entity": {
+        "binary_sensor": {
+            "internet": {
+                "name": "Internet"
+            }
+        },
+        "sensor": {
+            "data_received": {
+                "name": "Data received"
+            },
+            "data_sent": {
+                "name": "Data sent"
+            },
+            "download_speed": {
+                "name": "Download speed"
+            },
+            "last_boot": {
+                "name": "Last boot"
+            },
+            "receive_errors": {
+                "name": "Receive errors"
+            },
+            "transmit_errors": {
+                "name": "Transmit errors"
+            },
+            "upload_speed": {
+                "name": "Upload speed"
+            },
+            "wifi_clients": {
+                "name": "Wi-Fi clients",
+                "unit_of_measurement": "clients"
+            }
+        }
     }
 }

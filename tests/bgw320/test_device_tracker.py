@@ -3,12 +3,25 @@
 import pytest
 from syrupy.assertion import SnapshotAssertion
 
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from .conftest import MOCK_DEVICES
+
+
+def _tracker_entries(
+    entity_reg: er.EntityRegistry, config_entry: MockConfigEntry
+) -> list[er.RegistryEntry]:
+    return [
+        entry
+        for entry in er.async_entries_for_config_entry(
+            entity_reg, config_entry.entry_id
+        )
+        if entry.domain == Platform.DEVICE_TRACKER
+    ]
 
 
 @pytest.mark.usefixtures("mock_bgw320_router")
@@ -22,9 +35,7 @@ async def test_device_tracker_entities_created(
     await hass.async_block_till_done()
 
     entity_reg = er.async_get(hass)
-    entries = er.async_entries_for_config_entry(
-        entity_reg, mock_config_entry.entry_id
-    )
+    entries = _tracker_entries(entity_reg, mock_config_entry)
     assert len(entries) == len(MOCK_DEVICES)
     assert all(entry.disabled for entry in entries)
 
@@ -40,9 +51,7 @@ async def test_device_tracker_is_connected(
     await hass.async_block_till_done()
 
     entity_reg = er.async_get(hass)
-    for entry in er.async_entries_for_config_entry(
-        entity_reg, mock_config_entry.entry_id
-    ):
+    for entry in _tracker_entries(entity_reg, mock_config_entry):
         entity_reg.async_update_entity(entry.entity_id, disabled_by=None)
     await hass.config_entries.async_reload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
@@ -69,9 +78,7 @@ async def test_device_tracker_attributes(
     await hass.async_block_till_done()
 
     entity_reg = er.async_get(hass)
-    for entry in er.async_entries_for_config_entry(
-        entity_reg, mock_config_entry.entry_id
-    ):
+    for entry in _tracker_entries(entity_reg, mock_config_entry):
         entity_reg.async_update_entity(entry.entity_id, disabled_by=None)
     await hass.config_entries.async_reload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
@@ -95,7 +102,5 @@ async def test_device_tracker_snapshot(
     await hass.async_block_till_done()
 
     entity_reg = er.async_get(hass)
-    entries = er.async_entries_for_config_entry(
-        entity_reg, mock_config_entry.entry_id
-    )
+    entries = _tracker_entries(entity_reg, mock_config_entry)
     assert entries == snapshot

@@ -1,0 +1,27 @@
+{
+  "entity": {
+    "sensor": {
+      "download_speed": {
+        "default": "mdi:download-network"
+      },
+      "upload_speed": {
+        "default": "mdi:upload-network"
+      },
+      "data_received": {
+        "default": "mdi:download"
+      },
+      "data_sent": {
+        "default": "mdi:upload"
+      },
+      "receive_errors": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "transmit_errors": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "wifi_clients": {
+        "default": "mdi:wifi"
+      }
+    }
+  }
+}

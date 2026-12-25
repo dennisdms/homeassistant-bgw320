@@ -21,7 +21,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up device tracker entities for the BGW320."""
-    coordinator = entry.runtime_data
+    coordinator = entry.runtime_data.devices
     tracked: set[str] = set()
 
     @callback

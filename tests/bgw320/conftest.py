@@ -1,12 +1,17 @@
 """Fixtures for BGW320 tests."""
 
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from custom_components.bgw320.api import BGW320Device, BGW320RouterInfo
+from custom_components.bgw320.api import (
+    BGW320Broadband,
+    BGW320Device,
+    BGW320RouterInfo,
+)
 from custom_components.bgw320.const import DOMAIN
 from homeassistant.const import CONF_HOST
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -17,6 +22,16 @@ MOCK_ROUTER_INFO = BGW320RouterInfo(
     mac="08:9b:b9:b2:2e:61",
     manufacturer="NOKIA",
     model="BGW320-505",
+    sw_version="6.40.4",
+    uptime=timedelta(days=38, hours=9),
+)
+
+MOCK_BROADBAND = BGW320Broadband(
+    is_up=True,
+    bytes_received=467_000_000_000,
+    bytes_sent=81_000_000_000,
+    receive_errors=0,
+    transmit_errors=0,
 )
 
 MOCK_DEVICES = [
@@ -35,6 +50,11 @@ MOCK_DEVICES = [
         status="on",
     ),
 ]
+
+
+@pytest.fixture(autouse=True)
+def _enable_custom_integrations(enable_custom_integrations: None) -> None:
+    """Let Home Assistant load the integration from custom_components."""
 
 
 @pytest.fixture
@@ -57,6 +77,7 @@ def mock_bgw320_router() -> Iterator[AsyncMock]:
         instance.get_router_info = AsyncMock(return_value=MOCK_ROUTER_INFO)
         instance.get_wifi_devices = AsyncMock(return_value=MOCK_DEVICES)
         instance.get_devices = AsyncMock(return_value=MOCK_DEVICES)
+        instance.get_broadband = AsyncMock(return_value=MOCK_BROADBAND)
         yield instance
 
 
@@ -73,4 +94,12 @@ def sysinfo_html() -> str:
     """Return the fixture HTML for the BGW320 system info page."""
     return (
         Path(__file__).parent / "fixtures" / "sysinfo.html"
+    ).read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def broadband_html() -> str:
+    """Return the fixture HTML for the BGW320 broadband status page."""
+    return (
+        Path(__file__).parent / "fixtures" / "broadbandstatistics.html"
     ).read_text(encoding="utf-8")
