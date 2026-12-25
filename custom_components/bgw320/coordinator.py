@@ -58,6 +58,8 @@ class BGW320DataUpdateCoordinator(DataUpdateCoordinator[dict[str, BGW320Device]]
 
     config_entry: BGW320ConfigEntry
     router_info: BGW320RouterInfo | None
+    router_device_id: str | None
+    connected_devices: int
 
     def __init__(self, hass: HomeAssistant, entry: BGW320ConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -73,6 +75,8 @@ class BGW320DataUpdateCoordinator(DataUpdateCoordinator[dict[str, BGW320Device]]
             entry.data[CONF_HOST],
         )
         self.router_info = None
+        self.router_device_id = None
+        self.connected_devices = 0
 
     async def _async_update_data(self) -> dict[str, BGW320Device]:
         """Fetch the current list of Wi-Fi connected devices."""
@@ -80,12 +84,15 @@ class BGW320DataUpdateCoordinator(DataUpdateCoordinator[dict[str, BGW320Device]]
             if self.router_info is None:
                 info = await self.router.get_router_info()
                 self.router_info = replace(info, mac=format_mac(info.mac))
-            devices = await self.router.get_wifi_devices()
+            devices = await self.router.get_devices()
         except BGW320CannotConnect as err:
             raise UpdateFailed(str(err)) from err
+        # Counts wired devices too; only Wi-Fi devices are tracked.
+        self.connected_devices = sum(device.is_connected for device in devices)
         return {
             (mac := format_mac(device.mac)): replace(device, mac=mac)
             for device in devices
+            if device.is_wifi
         }
 
 

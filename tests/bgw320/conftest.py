@@ -51,6 +51,14 @@ MOCK_DEVICES = [
     ),
 ]
 
+MOCK_WIRED_DEVICE = BGW320Device(
+    mac="04:7c:16:49:37:40",
+    hostname="pop-os",
+    ip_address="192.168.1.175",
+    connection_type="Ethernet LAN-1",
+    status="on",
+)
+
 
 @pytest.fixture(autouse=True)
 def _enable_custom_integrations(enable_custom_integrations: None) -> None:
@@ -75,8 +83,9 @@ def mock_bgw320_router() -> Iterator[AsyncMock]:
     ) as mock_cls:
         instance = mock_cls.return_value
         instance.get_router_info = AsyncMock(return_value=MOCK_ROUTER_INFO)
-        instance.get_wifi_devices = AsyncMock(return_value=MOCK_DEVICES)
-        instance.get_devices = AsyncMock(return_value=MOCK_DEVICES)
+        instance.get_devices = AsyncMock(
+            return_value=[*MOCK_DEVICES, MOCK_WIRED_DEVICE]
+        )
         instance.get_broadband = AsyncMock(return_value=MOCK_BROADBAND)
         yield instance
 

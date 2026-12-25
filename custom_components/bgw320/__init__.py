@@ -30,7 +30,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BGW320ConfigEntry) -> bo
 
     if (router_info := coordinator.router_info) is not None:
         device_registry = dr.async_get(hass)
-        device_registry.async_get_or_create(
+        router_device = device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
             identifiers={(DOMAIN, router_info.mac)},
             name=router_info.model,
@@ -38,6 +38,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BGW320ConfigEntry) -> bo
             model=router_info.model,
             sw_version=router_info.sw_version,
         )
+        coordinator.router_device_id = router_device.id
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

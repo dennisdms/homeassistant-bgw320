@@ -76,8 +76,8 @@ def test_device_parser_wifi_with_ip(devices_html: str) -> None:
     assert device.is_connected
 
 
-async def test_router_get_wifi_devices_filters_wired(devices_html: str) -> None:
-    """get_wifi_devices returns only Wi-Fi devices."""
+async def test_router_get_devices(devices_html: str) -> None:
+    """get_devices returns wired and Wi-Fi devices."""
     mock_resp = MagicMock()
     mock_resp.status = 200
     mock_resp.text = AsyncMock(return_value=devices_html)
@@ -88,10 +88,10 @@ async def test_router_get_wifi_devices_filters_wired(devices_html: str) -> None:
     mock_session.get = MagicMock(return_value=mock_resp)
 
     router = BGW320Router(mock_session, "192.168.1.254")
-    devices = await router.get_wifi_devices()
+    devices = await router.get_devices()
 
-    assert len(devices) == 2
-    assert all(d.is_wifi for d in devices)
+    assert len(devices) == 3
+    assert sum(d.is_wifi for d in devices) == 2
 
 
 async def test_router_cannot_connect_on_client_error() -> None:

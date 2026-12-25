@@ -25,6 +25,10 @@
             }
         },
         "sensor": {
+            "connected_devices": {
+                "name": "Connected devices",
+                "unit_of_measurement": "devices"
+            },
             "data_received": {
                 "name": "Data received"
             },

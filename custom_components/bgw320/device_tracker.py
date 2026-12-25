@@ -11,7 +11,6 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import BGW320Device
-from .const import DOMAIN
 from .coordinator import BGW320ConfigEntry, BGW320DataUpdateCoordinator
 
 
@@ -83,11 +82,10 @@ class BGW320ScannerEntity(
     @property
     def device_info(self) -> DeviceInfo:
         """Return device registry information for this entity."""
-        router_info = self.coordinator.router_info
         return DeviceInfo(
             connections={(CONNECTION_NETWORK_MAC, format_mac(self._mac))},
             name=self.hostname or self._mac,
-            via_device=(DOMAIN, router_info.mac) if router_info else None,
+            via_device_id=self.coordinator.router_device_id,
         )
 
     @property

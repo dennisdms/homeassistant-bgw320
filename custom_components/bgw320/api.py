@@ -309,7 +309,3 @@ class BGW320Router:
         parser.feed(html)
         parser.close()
         return parser.devices
-
-    async def get_wifi_devices(self) -> list[BGW320Device]:
-        """Return only devices connected over Wi-Fi."""
-        return [d for d in await self.get_devices() if d.is_wifi]

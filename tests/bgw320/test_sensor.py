@@ -64,6 +64,8 @@ async def test_sensors(
     assert _state(hass, PREFIX + "receive_errors") == "0"
     assert _state(hass, PREFIX + "transmit_errors") == "0"
     assert _state(hass, PREFIX + "wi_fi_clients") == "1"
+    # Counts the wired device as well.
+    assert _state(hass, PREFIX + "connected_devices") == "2"
     # A speed needs two polls.
     assert _state(hass, PREFIX + "download_speed") == STATE_UNKNOWN
 

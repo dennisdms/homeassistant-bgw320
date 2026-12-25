@@ -30,6 +30,13 @@ class BGW320StatsSensorDescription(SensorEntityDescription):
     value_fn: Callable[[BGW320Stats], datetime | float | None]
 
 
+@dataclass(frozen=True, kw_only=True)
+class BGW320DevicesSensorDescription(SensorEntityDescription):
+    """Describes a sensor read from the router's device list."""
+
+    value_fn: Callable[[BGW320DataUpdateCoordinator], int]
+
+
 STATS_SENSORS = (
     BGW320StatsSensorDescription(
         key="download_speed",
@@ -94,10 +101,21 @@ STATS_SENSORS = (
     ),
 )
 
-WIFI_CLIENTS = SensorEntityDescription(
-    key="wifi_clients",
-    translation_key="wifi_clients",
-    state_class=SensorStateClass.MEASUREMENT,
+DEVICE_SENSORS = (
+    BGW320DevicesSensorDescription(
+        key="connected_devices",
+        translation_key="connected_devices",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda coordinator: coordinator.connected_devices,
+    ),
+    BGW320DevicesSensorDescription(
+        key="wifi_clients",
+        translation_key="wifi_clients",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda coordinator: sum(
+            device.is_connected for device in coordinator.data.values()
+        ),
+    ),
 )
 
 
@@ -116,7 +134,10 @@ async def async_setup_entry(
                 BGW320StatsSensor(data.stats, router_info.mac, description)
                 for description in STATS_SENSORS
             ),
-            BGW320WifiClientsSensor(data.devices, router_info.mac, WIFI_CLIENTS),
+            *(
+                BGW320DevicesSensor(data.devices, router_info.mac, description)
+                for description in DEVICE_SENSORS
+            ),
         ]
     )
 
@@ -132,12 +153,14 @@ class BGW320StatsSensor(BGW320RouterEntity[BGW320StatsCoordinator], SensorEntity
         return self.entity_description.value_fn(self.coordinator.data)
 
 
-class BGW320WifiClientsSensor(
+class BGW320DevicesSensor(
     BGW320RouterEntity[BGW320DataUpdateCoordinator], SensorEntity
 ):
-    """The number of Wi-Fi devices connected to the router."""
+    """A sensor read from the router's device list."""
+
+    entity_description: BGW320DevicesSensorDescription
 
     @property
     def native_value(self) -> int:
-        """Return the number of connected Wi-Fi devices."""
-        return sum(device.is_connected for device in self.coordinator.data.values())
+        """Return the sensor value."""
+        return self.entity_description.value_fn(self.coordinator)

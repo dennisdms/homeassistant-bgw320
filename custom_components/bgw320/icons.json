@@ -21,6 +21,9 @@
       },
       "wifi_clients": {
         "default": "mdi:wifi"
+      },
+      "connected_devices": {
+        "default": "mdi:devices"
       }
     }
   }

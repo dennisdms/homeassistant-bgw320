@@ -5,11 +5,13 @@ from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from .conftest import MOCK_DEVICES
+from custom_components.bgw320.const import DOMAIN
+
+from .conftest import MOCK_DEVICES, MOCK_ROUTER_INFO
 
 
 def _tracker_entries(
@@ -104,3 +106,25 @@ async def test_device_tracker_snapshot(
     entity_reg = er.async_get(hass)
     entries = _tracker_entries(entity_reg, mock_config_entry)
     assert entries == snapshot
+
+
+@pytest.mark.usefixtures("mock_bgw320_router")
+async def test_tracked_devices_link_to_router(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Tracked devices sit under the router, without deprecated parameters."""
+    mock_config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    devices = dr.async_entries_for_config_entry(
+        dr.async_get(hass), mock_config_entry.entry_id
+    )
+    routers = [d for d in devices if (DOMAIN, MOCK_ROUTER_INFO.mac) in d.identifiers]
+    clients = [d for d in devices if d not in routers]
+    assert len(routers) == 1
+    assert len(clients) == len(MOCK_DEVICES)
+    assert {d.via_device_id for d in clients} == {routers[0].id}
+    assert "deprecated" not in caplog.text
